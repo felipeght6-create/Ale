@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Pencil,
+  Plus,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { SERVICE_CATEGORIES, ServiceCategory, ServiceTemplate } from '../types';
 import { clampNonNegative, formatCurrency } from '../utils/formatters';
 
 interface ServicesCatalogViewProps {
   templates: ServiceTemplate[];
+  activeExtrasCount?: number;
+  onAddToQuote?: (tpl: ServiceTemplate) => void;
+  onGoToCalculator?: () => void;
   onSaveTemplate: (data: {
     id?: string;
     name: string;
@@ -18,9 +29,13 @@ interface ServicesCatalogViewProps {
 
 export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
   templates,
+  activeExtrasCount = 0,
+  onAddToQuote,
+  onGoToCalculator,
   onSaveTemplate,
   onDeleteTemplate,
 }) => {
+  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | 'Todos'>('Todos');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [name, setName] = useState('');
@@ -30,11 +45,17 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
   const [priceCard, setPriceCard] = useState('42');
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+
+  const filteredTemplates = useMemo(() => {
+    if (selectedCategory === 'Todos') return templates;
+    return templates.filter((t) => t.category === selectedCategory);
+  }, [templates, selectedCategory]);
 
   const openNew = () => {
     setEditingId(undefined);
     setName('');
-    setCategory('Elétrica');
+    setCategory(selectedCategory === 'Todos' ? 'Elétrica' : selectedCategory);
     setUnit('un');
     setPriceCash('35');
     setPriceCard('42');
@@ -70,35 +91,82 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
     }
   };
 
+  const handleIncludeClick = (tpl: ServiceTemplate) => {
+    if (!onAddToQuote) return;
+    onAddToQuote(tpl);
+    setJustAddedId(tpl.id);
+    window.setTimeout(() => {
+      setJustAddedId((prev) => (prev === tpl.id ? null : prev));
+    }, 1800);
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="bg-card border border-line rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-white">
-            Catálogo de Outros Trabalhos
-          </h2>
-          <p className="text-xs text-slate-400">
-            Serviços prontos para adicionar com 1 clique na calculadora (com valores à vista e cartão).
-          </p>
+    <div className="space-y-5 pb-20 lg:pb-6">
+      <div className="bg-card border border-line rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-canvas border border-line text-accent flex items-center justify-center shrink-0">
+            <Wrench className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-white">
+              Serviços Extras
+            </h2>
+            <p className="text-xs text-slate-400">
+              Troca de tomada, chuveiro, interruptores e reparos para incluir no orçamento.
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-4 h-4" />
-          Novo Serviço Extra
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {activeExtrasCount > 0 && onGoToCalculator && (
+            <button
+              type="button"
+              onClick={onGoToCalculator}
+              className="btn-custom-tile inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-elevated border border-accent/60 text-xs font-bold text-accent hover:bg-elevated-hover cursor-pointer whitespace-nowrap"
+            >
+              <span>Ver no Orçamento ({activeExtrasCount})</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openNew}
+            className="btn-custom-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-accent-fg text-xs font-bold cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Novo Serviço Extra
+          </button>
+        </div>
+      </div>
+
+      {/* Category Filter */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(['Todos', ...SERVICE_CATEGORIES] as const).map((cat) => {
+          const isActive = selectedCategory === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`btn-custom-tile px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-accent text-accent-fg border-accent'
+                  : 'bg-card border-line text-slate-300 hover:border-accent/50 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          );
+        })}
       </div>
 
       {showForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-card border border-accent/50 rounded-xl p-6 space-y-4"
+          className="bg-card border border-accent/50 rounded-2xl p-6 space-y-4"
         >
           <div className="flex items-center justify-between border-b border-line pb-3">
             <h3 className="text-base font-bold text-white">
-              {editingId ? 'Editar Serviço Extra' : 'Adicionar Serviço ao Catálogo'}
+              {editingId ? 'Editar Serviço Extra' : 'Adicionar Serviço Extra'}
             </h3>
             <button
               type="button"
@@ -120,7 +188,7 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={100}
-                placeholder="Ex: Troca de Tomada / Espelho"
+                placeholder="Ex: Troca de Chuveiro / Tomada"
                 className="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:outline-none focus:border-accent"
               />
             </div>
@@ -194,7 +262,7 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
+              className="btn-custom-primary px-5 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? 'Salvando...' : 'Salvar Serviço'}
             </button>
@@ -202,7 +270,102 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
         </form>
       )}
 
-      <div className="bg-card border border-line rounded-xl overflow-hidden">
+      {/* Mobile Cards */}
+      <div className="grid grid-cols-1 gap-3 md:hidden">
+        {filteredTemplates.map((tpl) => {
+          const isJustAdded = justAddedId === tpl.id;
+          return (
+            <div
+              key={tpl.id}
+              className="bg-card border border-line rounded-2xl p-4 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm text-white">{tpl.name}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    {tpl.category} · {tpl.unit}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(tpl)}
+                    className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-elevated-hover cursor-pointer"
+                    title="Editar"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  {confirmDeleteId === tpl.id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onDeleteTemplate(tpl.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-bold hover:bg-rose-500 cursor-pointer"
+                    >
+                      Confirmar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(tpl.id)}
+                      className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 cursor-pointer"
+                      title="Excluir"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-line/70">
+                <div className="flex items-center gap-4">
+                  <div>
+                    <div className="text-[10px] text-slate-500">À Vista</div>
+                    <div className="font-mono text-sm font-bold text-accent tabular-nums">
+                      {formatCurrency(tpl.priceCash)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-500">Cartão</div>
+                    <div className="font-mono text-sm font-bold text-white tabular-nums">
+                      {formatCurrency(tpl.priceCard)}
+                    </div>
+                  </div>
+                </div>
+
+                {onAddToQuote && (
+                  <button
+                    type="button"
+                    onClick={() => handleIncludeClick(tpl)}
+                    className={`btn-custom-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
+                      isJustAdded
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-accent text-accent-fg'
+                    }`}
+                  >
+                    {isJustAdded ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Adicionado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>No Orçamento</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block bg-card border border-line rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -216,52 +379,78 @@ export const ServicesCatalogView: React.FC<ServicesCatalogViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-line/80 text-sm">
-              {templates.map((tpl) => (
-                <tr key={tpl.id} className="hover:bg-elevated/60 transition-colors">
-                  <td className="py-3 px-4 font-semibold text-white">{tpl.name}</td>
-                  <td className="py-3 px-4 text-xs text-slate-400">{tpl.category}</td>
-                  <td className="py-3 px-4 font-mono text-xs text-slate-400">{tpl.unit}</td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-accent tabular-nums">
-                    {formatCurrency(tpl.priceCash)}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-white tabular-nums">
-                    {formatCurrency(tpl.priceCard)}
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(tpl)}
-                        className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-elevated-hover cursor-pointer"
-                        title="Editar"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      {confirmDeleteId === tpl.id ? (
+              {filteredTemplates.map((tpl) => {
+                const isJustAdded = justAddedId === tpl.id;
+                return (
+                  <tr key={tpl.id} className="hover:bg-elevated/60 transition-colors">
+                    <td className="py-3 px-4 font-semibold text-white">{tpl.name}</td>
+                    <td className="py-3 px-4 text-xs text-slate-400">{tpl.category}</td>
+                    <td className="py-3 px-4 font-mono text-xs text-slate-400">{tpl.unit}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-accent tabular-nums">
+                      {formatCurrency(tpl.priceCash)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-white tabular-nums">
+                      {formatCurrency(tpl.priceCard)}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        {onAddToQuote && (
+                          <button
+                            type="button"
+                            onClick={() => handleIncludeClick(tpl)}
+                            className={`btn-custom-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                              isJustAdded
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-accent text-accent-fg'
+                            }`}
+                          >
+                            {isJustAdded ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Adicionado</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>No Orçamento</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => {
-                            void onDeleteTemplate(tpl.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-bold hover:bg-rose-500 cursor-pointer"
+                          onClick={() => openEdit(tpl)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-elevated-hover cursor-pointer"
+                          title="Editar"
                         >
-                          Confirmar
+                          <Pencil className="w-4 h-4" />
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(tpl.id)}
-                          className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 cursor-pointer"
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {confirmDeleteId === tpl.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void onDeleteTemplate(tpl.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-bold hover:bg-rose-500 cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(tpl.id)}
+                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 cursor-pointer"
+                            title="Excluir"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

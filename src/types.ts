@@ -197,6 +197,13 @@ export const DEFAULT_SERVICE_CATALOG: Array<
     priceCard: 42,
   },
   {
+    name: 'Troca / Instalação de Chuveiro Elétrico',
+    category: 'Elétrica',
+    unit: 'un',
+    priceCash: 95,
+    priceCard: 115,
+  },
+  {
     name: 'Troca de Interruptor (Simples / Paralelo)',
     category: 'Elétrica',
     unit: 'un',

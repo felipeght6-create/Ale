@@ -7,6 +7,7 @@ import {
   PaintRoller,
   Settings,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { CalculatorView, QuoteDraftState } from './components/CalculatorView';
@@ -16,6 +17,7 @@ import { HomeView } from './components/HomeView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuotesHistoryView } from './components/QuotesHistoryView';
+import { ServicesCatalogView } from './components/ServicesCatalogView';
 import { SettingsView } from './components/SettingsView';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { auth, googleProvider } from './firebase';
@@ -48,14 +50,19 @@ import {
   Client,
   CompanyProfile,
   Quote,
+  QuoteExtra,
   QuoteStatus,
   ServiceCategory,
   ServiceTemplate,
 } from './types';
-import { calculateQuoteTotals, generateQuoteNumber } from './utils/formatters';
+import {
+  calculateQuoteTotals,
+  clampNonNegative,
+  generateQuoteNumber,
+} from './utils/formatters';
 import { applyAppTheme, AppThemeId, loadSavedTheme } from './utils/themes';
 
-type ActiveTab = 'home' | 'calculator' | 'quotes' | 'clients' | 'settings';
+type ActiveTab = 'home' | 'calculator' | 'services' | 'quotes' | 'clients' | 'settings';
 
 const BRAND_LOGO_PATH = '/src/assets/images/ale_pinturas_logo_transparent.png';
 
@@ -535,6 +542,49 @@ function AppContent() {
     setActiveTab('calculator');
   };
 
+  const handleAddExtraToDraft = (tpl: ServiceTemplate) => {
+    setDraft((prev) => {
+      const baseDraft =
+        prev.id && prev.status === 'concluido' ? createFreshDraft(company) : prev;
+      const existingIdx = baseDraft.extras.findIndex(
+        (item) =>
+          item.name.trim().toLowerCase() === tpl.name.trim().toLowerCase() &&
+          item.unitPriceCash === tpl.priceCash &&
+          item.unitPriceCard === tpl.priceCard
+      );
+
+      if (existingIdx >= 0) {
+        const nextExtras = baseDraft.extras.map((item, idx) => {
+          if (idx !== existingIdx) return item;
+          const nextQty = item.quantity + 1;
+          return {
+            ...item,
+            quantity: nextQty,
+            totalCash: clampNonNegative(nextQty * item.unitPriceCash),
+            totalCard: clampNonNegative(nextQty * item.unitPriceCard),
+          };
+        });
+        return { ...baseDraft, extras: nextExtras };
+      }
+
+      const newExtra: QuoteExtra = {
+        id: `ext_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: tpl.name,
+        category: tpl.category,
+        unit: tpl.unit,
+        quantity: 1,
+        unitPriceCash: clampNonNegative(tpl.priceCash),
+        unitPriceCard: clampNonNegative(tpl.priceCard),
+        totalCash: clampNonNegative(tpl.priceCash),
+        totalCard: clampNonNegative(tpl.priceCard),
+      };
+      return {
+        ...baseDraft,
+        extras: [...baseDraft.extras, newExtra],
+      };
+    });
+  };
+
   const navItems: Array<{
     id: ActiveTab;
     label: string;
@@ -544,7 +594,14 @@ function AppContent() {
   }> = [
     { id: 'home', label: 'Início', mobileLabel: 'Início', icon: Home },
     { id: 'calculator', label: 'Novo Orçamento', mobileLabel: 'Pintura', icon: PaintRoller },
-    { id: 'quotes', label: 'Orçamentos', mobileLabel: 'Orçamentos', icon: FileText, count: quotes.length },
+    {
+      id: 'services',
+      label: 'Serviços Extras',
+      mobileLabel: 'Extras',
+      icon: Wrench,
+      count: draft.extras.length > 0 ? draft.extras.length : undefined,
+    },
+    { id: 'quotes', label: 'Orçamentos', mobileLabel: 'Salvos', icon: FileText, count: quotes.length },
     { id: 'clients', label: 'Clientes', mobileLabel: 'Clientes', icon: Users, count: clients.length },
     { id: 'settings', label: 'Configurações', mobileLabel: 'Ajustes', icon: Settings },
   ];
@@ -552,6 +609,7 @@ function AppContent() {
   const pageTitleMap: Record<ActiveTab, string> = {
     home: 'Início',
     calculator: 'Novo Orçamento de Pintura',
+    services: 'Serviços Extras',
     quotes: 'Orçamentos Salvos',
     clients: 'Cadastro de Clientes',
     settings: 'Configurações da Empresa',
@@ -711,10 +769,8 @@ function AppContent() {
                 className="h-11 sm:h-12 w-auto object-contain"
               />
             </button>
-            <span className="hidden md:inline text-slate-700" aria-hidden="true">
-              /
-            </span>
-            <h1 className="hidden md:block font-display font-semibold text-sm text-white truncate">
+            <span className="hidden sm:inline-block w-px h-6 bg-line-strong shrink-0" aria-hidden="true" />
+            <h1 className="hidden sm:inline-block font-display font-bold text-sm text-white truncate border-b-2 border-accent pb-0.5">
               {pageTitleMap[activeTab]}
             </h1>
           </div>
@@ -751,6 +807,17 @@ function AppContent() {
               setDraft={setDraft}
               company={company}
               onSaveQuote={handleSaveQuote}
+            />
+          )}
+
+          {activeTab === 'services' && (
+            <ServicesCatalogView
+              templates={serviceTemplates}
+              activeExtrasCount={draft.extras.length}
+              onAddToQuote={handleAddExtraToDraft}
+              onGoToCalculator={() => setActiveTab('calculator')}
+              onSaveTemplate={handleSaveTemplateUnified}
+              onDeleteTemplate={handleDeleteTemplateUnified}
             />
           )}
 
@@ -791,7 +858,7 @@ function AppContent() {
       </div>
 
       {/* Compact Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-sidebar/95 backdrop-blur-xs border-t border-line grid grid-cols-5 min-h-14 pt-1.5 mobile-bottom-safe">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-sidebar/95 backdrop-blur-xs border-t border-line grid grid-cols-6 min-h-14 pt-1.5 mobile-bottom-safe">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -800,12 +867,18 @@ function AppContent() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-                isActive ? 'text-accent' : 'text-slate-400'
+              className={`relative flex flex-col items-center justify-center gap-0.5 pb-1 text-[10px] font-medium transition-colors ${
+                isActive ? 'text-accent font-bold' : 'text-slate-400'
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="truncate max-w-[64px]">{item.mobileLabel}</span>
+              <span className="truncate max-w-[54px]">{item.mobileLabel}</span>
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 w-9 h-0.5 bg-accent rounded-full"
+                />
+              )}
             </button>
           );
         })}

@@ -51,6 +51,31 @@ export function saveLocalClients(clients: Client[]): void {
 export function loadLocalTemplates(): ServiceTemplate[] {
   const existing = readJson<ServiceTemplate[] | null>(KEYS.TEMPLATES, null);
   if (existing && Array.isArray(existing) && existing.length > 0) {
+    try {
+      const flagKey = 'ale_pinturas_chuveiro_seeded_v1';
+      if (window.localStorage.getItem(flagKey) !== '1') {
+        window.localStorage.setItem(flagKey, '1');
+        const hasChuveiro = existing.some((t) =>
+          t.name.toLowerCase().includes('chuveiro')
+        );
+        if (!hasChuveiro) {
+          const chuveiroTpl: ServiceTemplate = {
+            id: 'local_tpl_chuveiro',
+            ownerId: 'local',
+            name: 'Troca / Instalação de Chuveiro Elétrico',
+            category: 'Elétrica',
+            unit: 'un',
+            priceCash: 95,
+            priceCard: 115,
+          };
+          const updated = [existing[0], chuveiroTpl, ...existing.slice(1)];
+          writeJson(KEYS.TEMPLATES, updated);
+          return updated;
+        }
+      }
+    } catch {
+      // ignore localStorage access errors
+    }
     return existing;
   }
   const seeded: ServiceTemplate[] = DEFAULT_SERVICE_CATALOG.map((item, idx) => ({
@@ -59,6 +84,11 @@ export function loadLocalTemplates(): ServiceTemplate[] {
     ...item,
   }));
   writeJson(KEYS.TEMPLATES, seeded);
+  try {
+    window.localStorage.setItem('ale_pinturas_chuveiro_seeded_v1', '1');
+  } catch {
+    // ignore
+  }
   return seeded;
 }
 

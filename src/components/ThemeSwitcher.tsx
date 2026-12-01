@@ -41,7 +41,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-2 rounded-xl bg-elevated border border-line-strong px-3 py-2 text-xs font-semibold text-white hover:bg-elevated-hover transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+        className="inline-flex items-center gap-2 rounded-full bg-elevated border border-line-strong px-3.5 py-2 text-xs font-semibold text-white hover:bg-elevated-hover transition-colors cursor-pointer whitespace-nowrap shadow-xs"
         title="Mudar tema de cores do aplicativo"
         aria-expanded={open}
         aria-haspopup="true"

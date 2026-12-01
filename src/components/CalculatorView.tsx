@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
-  Calculator,
   Package,
   PaintRoller,
   Plus,
@@ -590,21 +589,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 ))}
               </div>
 
-              {draft.areas.length === 0 ? (
-                <div className="bg-canvas border border-dashed border-line rounded-xl p-8 text-center space-y-3">
-                  <p className="text-sm text-slate-400">
-                    Nenhuma parede ou parte da casa adicionada ainda.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsRoomModalOpen(true)}
-                    className="btn-custom-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-accent-fg text-xs font-bold cursor-pointer"
-                  >
-                    <Calculator className="w-4 h-4" />
-                    Calcular Primeiro Cômodo
-                  </button>
-                </div>
-              ) : (
+              {draft.areas.length > 0 && (
                   <div className="space-y-3">
                     {draft.areas.map((area, index) => (
                       <div
