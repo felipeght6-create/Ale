@@ -1,0 +1,6 @@
+{
+  "name": "ALE Pinturas — Orçamentos Inteligentes",
+  "description": "Calculadora inteligente de orçamentos de pintura com cálculo de m², serviços extras, valores à vista e parcelado no cartão, cadastro de clientes e geração de PDF A4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "Client": {
+      "title": "Client",
+      "description": "Cadastro de cliente para orçamentos de pintura",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "phone", "neighborhood", "createdAt", "updatedAt"]
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "Orçamento personalizado de pintura com cálculo de m², extras e condições à vista e cartão",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quoteNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clientPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "clientNeighborhood": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "clientAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "propertyType": {
+          "type": "string",
+          "enum": ["Casa", "Apartamento", "Sobrado", "Comercial", "Outro"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["rascunho", "enviado", "aprovado", "concluido", "recusado"]
+        },
+        "cashRatePerM2": {
+          "type": "number"
+        },
+        "cardRatePerM2": {
+          "type": "number"
+        },
+        "installments": {
+          "type": "number"
+        },
+        "discountCash": {
+          "type": "number"
+        },
+        "validityDays": {
+          "type": "number"
+        },
+        "includeMaterials": {
+          "type": "boolean"
+        },
+        "materialsEstimate": {
+          "type": "number"
+        },
+        "materials": {
+          "type": "array"
+        },
+        "areas": {
+          "type": "array"
+        },
+        "extras": {
+          "type": "array"
+        },
+        "totalAreaM2": {
+          "type": "number"
+        },
+        "paintingTotalCash": {
+          "type": "number"
+        },
+        "paintingTotalCard": {
+          "type": "number"
+        },
+        "extrasTotalCash": {
+          "type": "number"
+        },
+        "extrasTotalCard": {
+          "type": "number"
+        },
+        "grandTotalCash": {
+          "type": "number"
+        },
+        "grandTotalCard": {
+          "type": "number"
+        },
+        "installmentValue": {
+          "type": "number"
+        },
+        "observations": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "quoteNumber",
+        "clientName",
+        "clientPhone",
+        "clientNeighborhood",
+        "propertyType",
+        "status",
+        "cashRatePerM2",
+        "cardRatePerM2",
+        "installments",
+        "discountCash",
+        "validityDays",
+        "includeMaterials",
+        "materialsEstimate",
+        "areas",
+        "extras",
+        "totalAreaM2",
+        "paintingTotalCash",
+        "paintingTotalCard",
+        "extrasTotalCash",
+        "extrasTotalCard",
+        "grandTotalCash",
+        "grandTotalCard",
+        "installmentValue",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Configurações da empresa do pintor, taxas padrão de m² e logo para o PDF",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "painterName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "document": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "city": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "pixKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "defaultCashRatePerM2": {
+          "type": "number"
+        },
+        "defaultCardRatePerM2": {
+          "type": "number"
+        },
+        "defaultInstallments": {
+          "type": "number"
+        },
+        "defaultValidityDays": {
+          "type": "number"
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "companyName",
+        "defaultCashRatePerM2",
+        "defaultCardRatePerM2",
+        "defaultInstallments",
+        "defaultValidityDays",
+        "updatedAt"
+      ]
+    },
+    "ServiceTemplate": {
+      "title": "ServiceTemplate",
+      "description": "Catálogo de serviços extras (tomadas, interruptores, massa corrida, esquadrias)",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Elétrica", "Acabamento", "Preparação", "Esquadrias", "Outros"]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "priceCash": {
+          "type": "number"
+        },
+        "priceCard": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "category", "unit", "priceCash", "priceCard", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Clientes cadastrados pelo pintor"
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quote" },
+      "description": "Orçamentos de pintura salvos"
+    },
+    "/companyProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Perfil e configurações padrão da empresa de pintura"
+    },
+    "/serviceTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/ServiceTemplate" },
+      "description": "Serviços extras personalizáveis do pintor"
+    }
+  }
+}

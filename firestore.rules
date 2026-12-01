@@ -1,0 +1,275 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Clients Collection
+    // ------------------------------------------------------------------
+    function isValidClient(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'phone', 'neighborhood', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'phone', 'neighborhood', 'address', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.neighborhood is string && data.neighborhood.size() <= 120
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isOwner(existing().ownerId);
+      allow list: if isOwner(resource.data.ownerId);
+      allow create: if isVerifiedUser()
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(clientId)
+        && isOwner(existing().ownerId)
+        && isValidClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'neighborhood', 'address', 'notes', 'updatedAt']);
+      allow delete: if isValidId(clientId) && isOwner(existing().ownerId);
+    }
+
+    // ------------------------------------------------------------------
+    // Quotes Collection
+    // ------------------------------------------------------------------
+    function isValidClientLink(data) {
+      return !('clientId' in data)
+        || data.clientId == ''
+        || (
+          isValidId(data.clientId)
+          && exists(/databases/$(database)/documents/clients/$(data.clientId))
+          && get(/databases/$(database)/documents/clients/$(data.clientId)).data.ownerId == request.auth.uid
+        );
+    }
+
+    function isValidQuote(data) {
+      return data.keys().hasAll([
+          'ownerId', 'quoteNumber', 'clientName', 'clientPhone', 'clientNeighborhood',
+          'propertyType', 'status', 'cashRatePerM2', 'cardRatePerM2', 'installments',
+          'discountCash', 'validityDays', 'includeMaterials', 'materialsEstimate',
+          'areas', 'extras', 'totalAreaM2', 'paintingTotalCash', 'paintingTotalCard',
+          'extrasTotalCash', 'extrasTotalCard', 'grandTotalCash', 'grandTotalCard',
+          'installmentValue', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'quoteNumber', 'clientId', 'clientName', 'clientPhone',
+          'clientNeighborhood', 'clientAddress', 'propertyType', 'status',
+          'cashRatePerM2', 'cardRatePerM2', 'installments', 'discountCash',
+          'validityDays', 'includeMaterials', 'materialsEstimate', 'materials',
+          'areas', 'extras', 'totalAreaM2', 'paintingTotalCash', 'paintingTotalCard',
+          'extrasTotalCash', 'extrasTotalCard', 'grandTotalCash', 'grandTotalCard',
+          'installmentValue', 'observations', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.quoteNumber is string && data.quoteNumber.size() >= 1 && data.quoteNumber.size() <= 32
+        && (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128))
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.clientPhone is string && data.clientPhone.size() <= 40
+        && data.clientNeighborhood is string && data.clientNeighborhood.size() <= 120
+        && (!('clientAddress' in data) || (data.clientAddress is string && data.clientAddress.size() <= 200))
+        && data.propertyType in ['Casa', 'Apartamento', 'Sobrado', 'Comercial', 'Outro']
+        && data.status in ['rascunho', 'enviado', 'aprovado', 'concluido', 'recusado']
+        && data.cashRatePerM2 is number && data.cashRatePerM2 >= 0
+        && data.cardRatePerM2 is number && data.cardRatePerM2 >= 0
+        && data.installments is number && data.installments >= 1 && data.installments <= 12
+        && data.discountCash is number && data.discountCash >= 0
+        && data.validityDays is number && data.validityDays >= 1 && data.validityDays <= 90
+        && data.includeMaterials is bool
+        && data.materialsEstimate is number && data.materialsEstimate >= 0
+        && (!('materials' in data) || (
+          data.materials is list
+          && data.materials.size() <= 30
+          && (data.materials.size() == 0 || (
+            data.materials[0] is map
+            && data.materials[0].name is string
+            && data.materials[0].name.size() <= 120
+            && data.materials[0].total is number
+            && data.materials[0].total >= 0
+          ))
+        ))
+        && data.areas is list && data.areas.size() <= 30
+        && (data.areas.size() == 0 || (
+          data.areas[0] is map
+          && data.areas[0].name is string
+          && data.areas[0].name.size() <= 100
+          && data.areas[0].areaM2 is number
+          && data.areas[0].areaM2 >= 0
+        ))
+        && data.extras is list && data.extras.size() <= 30
+        && (data.extras.size() == 0 || (
+          data.extras[0] is map
+          && data.extras[0].name is string
+          && data.extras[0].name.size() <= 100
+          && data.extras[0].totalCash is number
+          && data.extras[0].totalCash >= 0
+        ))
+        && data.totalAreaM2 is number && data.totalAreaM2 >= 0
+        && data.paintingTotalCash is number && data.paintingTotalCash >= 0
+        && data.paintingTotalCard is number && data.paintingTotalCard >= 0
+        && data.extrasTotalCash is number && data.extrasTotalCard is number
+        && data.extrasTotalCash >= 0 && data.extrasTotalCard >= 0
+        && data.grandTotalCash is number && data.grandTotalCash >= 0
+        && data.grandTotalCard is number && data.grandTotalCard >= 0
+        && data.installmentValue is number && data.installmentValue >= 0
+        && (!('observations' in data) || (data.observations is string && data.observations.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /quotes/{quoteId} {
+      allow get: if isValidId(quoteId) && isOwner(existing().ownerId);
+      allow list: if isOwner(resource.data.ownerId);
+      allow create: if isVerifiedUser()
+        && isValidId(quoteId)
+        && isValidQuote(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isValidClientLink(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(quoteId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'concluido'
+        && isValidQuote(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isValidClientLink(incoming())
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'quoteNumber', 'clientId', 'clientName', 'clientPhone', 'clientNeighborhood',
+            'clientAddress', 'propertyType', 'status', 'cashRatePerM2', 'cardRatePerM2',
+            'installments', 'discountCash', 'validityDays', 'includeMaterials',
+            'materialsEstimate', 'materials', 'areas', 'extras', 'totalAreaM2', 'paintingTotalCash',
+            'paintingTotalCard', 'extrasTotalCash', 'extrasTotalCard', 'grandTotalCash',
+            'grandTotalCard', 'installmentValue', 'observations', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(quoteId) && isOwner(existing().ownerId);
+    }
+
+    // ------------------------------------------------------------------
+    // Company Profiles Collection
+    // ------------------------------------------------------------------
+    function isValidCompanyProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'companyName', 'defaultCashRatePerM2', 'defaultCardRatePerM2',
+          'defaultInstallments', 'defaultValidityDays', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'companyName', 'painterName', 'phone', 'document', 'city',
+          'pixKey', 'defaultCashRatePerM2', 'defaultCardRatePerM2',
+          'defaultInstallments', 'defaultValidityDays', 'logoDataUrl', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 100
+        && (!('painterName' in data) || (data.painterName is string && data.painterName.size() <= 100))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('document' in data) || (data.document is string && data.document.size() <= 30))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('pixKey' in data) || (data.pixKey is string && data.pixKey.size() <= 120))
+        && data.defaultCashRatePerM2 is number && data.defaultCashRatePerM2 >= 0
+        && data.defaultCardRatePerM2 is number && data.defaultCardRatePerM2 >= 0
+        && data.defaultInstallments is number && data.defaultInstallments >= 1 && data.defaultInstallments <= 12
+        && data.defaultValidityDays is number && data.defaultValidityDays >= 1 && data.defaultValidityDays <= 90
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 150000))
+        && data.updatedAt is timestamp;
+    }
+
+    match /companyProfiles/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if isOwner(resource.data.ownerId);
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidCompanyProfile(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isOwner(existing().ownerId)
+        && isValidCompanyProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyName', 'painterName', 'phone', 'document', 'city',
+          'pixKey', 'defaultCashRatePerM2', 'defaultCardRatePerM2',
+          'defaultInstallments', 'defaultValidityDays', 'logoDataUrl', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Service Templates Collection
+    // ------------------------------------------------------------------
+    function isValidServiceTemplate(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'unit', 'priceCash', 'priceCard', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'category', 'unit', 'priceCash', 'priceCard', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category in ['Elétrica', 'Acabamento', 'Preparação', 'Esquadrias', 'Outros']
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.priceCash is number && data.priceCash >= 0
+        && data.priceCard is number && data.priceCard >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /serviceTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isOwner(existing().ownerId);
+      allow list: if isOwner(resource.data.ownerId);
+      allow create: if isVerifiedUser()
+        && isValidId(templateId)
+        && isValidServiceTemplate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(templateId)
+        && isOwner(existing().ownerId)
+        && isValidServiceTemplate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'priceCash', 'priceCard', 'updatedAt']);
+      allow delete: if isValidId(templateId) && isOwner(existing().ownerId);
+    }
+  }
+}
