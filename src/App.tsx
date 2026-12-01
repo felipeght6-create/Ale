@@ -618,7 +618,7 @@ function AppContent() {
   const brandLogoSrc = company.logoDataUrl || BRAND_LOGO_PATH;
 
   return (
-    <div className="min-h-screen bg-canvas bg-blueprint-grid text-slate-100 flex overflow-x-clip">
+    <div className="min-h-screen bg-canvas bg-blueprint-grid text-slate-100 flex overflow-x-clip print:hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-sidebar/95 backdrop-blur-xs border-r border-line">
         <div className="px-4 py-4 border-b border-line">
@@ -805,6 +805,7 @@ function AppContent() {
             <CalculatorView
               draft={draft}
               setDraft={setDraft}
+              serviceTemplates={serviceTemplates}
               company={company}
               onSaveQuote={handleSaveQuote}
             />

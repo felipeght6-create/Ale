@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Building2,
   Package,
   PaintRoller,
   Plus,
   Printer,
+  Save,
+  Search,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -18,7 +22,10 @@ import {
   QuoteExtra,
   QuoteMaterial,
   QuoteStatus,
+  SERVICE_CATEGORIES,
   SURFACE_TYPES,
+  ServiceCategory,
+  ServiceTemplate,
   SurfaceType,
 } from '../types';
 import {
@@ -62,6 +69,7 @@ export interface QuoteDraftState {
 interface CalculatorViewProps {
   draft: QuoteDraftState;
   setDraft: React.Dispatch<React.SetStateAction<QuoteDraftState>>;
+  serviceTemplates: ServiceTemplate[];
   company: Omit<CompanyProfile, 'ownerId'>;
   onSaveQuote: (draft: QuoteDraftState) => Promise<string | null>;
 }
@@ -85,11 +93,24 @@ const MATERIAL_PRESETS: Array<{ label: string; name: string; unit: string }> = [
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
   draft,
   setDraft,
+  serviceTemplates,
   company,
   onSaveQuote,
 }) => {
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
+  const [isExtraModalOpen, setIsExtraModalOpen] = useState(false);
+  const [extraSearch, setExtraSearch] = useState('');
+  const [extraCatFilter, setExtraCatFilter] = useState<ServiceCategory | 'Todos'>('Todos');
+  const [customExtraName, setCustomExtraName] = useState('');
+  const [customExtraCat, setCustomExtraCat] = useState<ServiceCategory>('Elétrica');
+  const [customExtraUnit, setCustomExtraUnit] = useState('un');
+  const [customExtraCash, setCustomExtraCash] = useState('');
+  const [customExtraCard, setCustomExtraCard] = useState('');
   const [isProcessingAction, setIsProcessingAction] = useState(false);
+  const [activeActionType, setActiveActionType] = useState<'save' | 'print' | null>(null);
+  const [printSnapshot, setPrintSnapshot] = useState<
+    (Omit<Quote, 'id' | 'ownerId'> & { id?: string }) | null
+  >(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const exportSheetRef = useRef<HTMLDivElement>(null);
@@ -97,6 +118,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const previewSheetWrapperRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(0.54);
   const [previewHeight, setPreviewHeight] = useState(610);
+
+  useEffect(() => {
+    const handleAfterPrint = () => setPrintSnapshot(null);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
 
   useEffect(() => {
     const containerEl = previewContainerRef.current;
@@ -234,6 +261,78 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     }));
   };
 
+  const handleAddExtraFromTemplate = (tpl: ServiceTemplate) => {
+    setDraft((prev) => {
+      const existingIdx = prev.extras.findIndex(
+        (item) =>
+          item.name.trim().toLowerCase() === tpl.name.trim().toLowerCase() &&
+          item.unitPriceCash === tpl.priceCash &&
+          item.unitPriceCard === tpl.priceCard
+      );
+      if (existingIdx >= 0) {
+        return {
+          ...prev,
+          extras: prev.extras.map((item, idx) => {
+            if (idx !== existingIdx) return item;
+            const nextQty = item.quantity + 1;
+            return {
+              ...item,
+              quantity: nextQty,
+              totalCash: clampNonNegative(nextQty * item.unitPriceCash),
+              totalCard: clampNonNegative(nextQty * item.unitPriceCard),
+            };
+          }),
+        };
+      }
+      const newExtra: QuoteExtra = {
+        id: `ext_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: tpl.name,
+        category: tpl.category,
+        unit: tpl.unit,
+        quantity: 1,
+        unitPriceCash: clampNonNegative(tpl.priceCash),
+        unitPriceCard: clampNonNegative(tpl.priceCard),
+        totalCash: clampNonNegative(tpl.priceCash),
+        totalCard: clampNonNegative(tpl.priceCard),
+      };
+      return {
+        ...prev,
+        extras: [...prev.extras, newExtra],
+      };
+    });
+    showToast('ok', `Serviço "${tpl.name}" incluído no orçamento.`);
+  };
+
+  const handleAddCustomExtra = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = customExtraName.trim();
+    if (!cleanName) return;
+    const cash = clampNonNegative(parseFloat(customExtraCash.replace(',', '.')) || 0);
+    const card = clampNonNegative(
+      parseFloat(customExtraCard.replace(',', '.')) || cash
+    );
+    const newExtra: QuoteExtra = {
+      id: `ext_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      category: customExtraCat,
+      unit: customExtraUnit.trim() || 'un',
+      quantity: 1,
+      unitPriceCash: cash,
+      unitPriceCard: card,
+      totalCash: cash,
+      totalCard: card,
+    };
+    setDraft((prev) => ({
+      ...prev,
+      extras: [...prev.extras, newExtra],
+    }));
+    setCustomExtraName('');
+    setCustomExtraCash('');
+    setCustomExtraCard('');
+    setIsExtraModalOpen(false);
+    showToast('ok', `Serviço "${cleanName}" incluído no orçamento.`);
+  };
+
   const handleUpdateExtra = (id: string, patch: Partial<QuoteExtra>) => {
     setDraft((prev) => ({
       ...prev,
@@ -336,13 +435,47 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     });
   };
 
-  const handleSaveAndPrintPdf = async () => {
+  const handleSaveOnly = async () => {
     if (!draft.clientName.trim()) {
-      showToast('err', 'Informe o nome do cliente antes de salvar e imprimir o orçamento.');
+      showToast('err', 'Informe o nome do cliente antes de salvar o orçamento.');
+      return;
+    }
+    if (isLockedCompleted) {
+      showToast('err', 'Orçamento concluído já está salvo e bloqueado para edição.');
       return;
     }
     setIsProcessingAction(true);
+    setActiveActionType('save');
     try {
+      const savedId = await onSaveQuote(draft);
+      if (savedId) {
+        showToast(
+          'ok',
+          'Orçamento salvo no sistema! Campos zerados para o próximo atendimento.'
+        );
+      }
+    } catch (err) {
+      showToast(
+        'err',
+        err instanceof Error ? err.message : 'Não foi possível salvar o orçamento.'
+      );
+    } finally {
+      setIsProcessingAction(false);
+      setActiveActionType(null);
+    }
+  };
+
+  const handleDownloadAndPrint = async () => {
+    if (!draft.clientName.trim()) {
+      showToast('err', 'Informe o nome do cliente antes de baixar e imprimir o orçamento.');
+      return;
+    }
+    setIsProcessingAction(true);
+    setActiveActionType('print');
+    try {
+      const snapshot = fullQuoteForPreview;
+      setPrintSnapshot(snapshot);
+
       if (exportSheetRef.current) {
         const clientSlug = draft.clientName.trim() || 'Cliente';
         await exportElementToA4Pdf(
@@ -351,23 +484,27 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         );
       }
       if (!isLockedCompleted) {
-        const savedId = await onSaveQuote(draft);
-        if (savedId) {
-          showToast(
-            'ok',
-            'Orçamento salvo e PDF A4 gerado! Campos zerados para o próximo atendimento.'
-          );
-        }
-      } else {
-        showToast('ok', 'PDF A4 gerado e baixado!');
+        await onSaveQuote(draft);
       }
+
+      window.setTimeout(() => {
+        window.print();
+      }, 150);
+
+      showToast(
+        'ok',
+        isLockedCompleted
+          ? 'PDF A4 baixado e enviado para impressão!'
+          : 'Orçamento salvo, PDF baixado e enviado para impressão!'
+      );
     } catch (err) {
       showToast(
         'err',
-        err instanceof Error ? err.message : 'Não foi possível salvar e gerar o PDF.'
+        err instanceof Error ? err.message : 'Não foi possível baixar e imprimir o orçamento.'
       );
     } finally {
       setIsProcessingAction(false);
+      setActiveActionType(null);
     }
   };
 
@@ -803,16 +940,50 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 )}
             </div>
 
-            {/* Selected Extras List (Always visible when there are extras added) */}
-            {draft.extras.length > 0 && (
+            {/* Extra Services Action / List inside Quote */}
+            {draft.extras.length === 0 ? (
+              <div className="bg-card border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-canvas border border-line text-accent flex items-center justify-center shrink-0">
+                    <Wrench className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-white">Serviços Extras</div>
+                    <div className="text-xs text-slate-400">
+                      Troca de tomada, chuveiro ou outro reparo
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isLockedCompleted}
+                  onClick={() => setIsExtraModalOpen(true)}
+                  className="btn-custom-tile inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-elevated border border-line-strong text-xs font-bold text-white hover:border-accent/60 hover:text-accent disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4 text-accent" />
+                  <span>Adicionar Serviço Extra</span>
+                </button>
+              </div>
+            ) : (
               <div className="bg-card border border-line rounded-xl p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-bold text-white">
-                    Serviços Extras Adicionados ({draft.extras.length})
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-white">
+                      Serviços Extras Adicionados ({draft.extras.length})
+                    </div>
+                    <div className="text-xs font-mono text-accent font-semibold">
+                      Subtotal: {formatCurrency(totals.extrasTotalCash)} à vista
+                    </div>
                   </div>
-                  <div className="text-xs font-mono text-accent font-semibold">
-                    Subtotal: {formatCurrency(totals.extrasTotalCash)} à vista
-                  </div>
+                  <button
+                    type="button"
+                    disabled={isLockedCompleted}
+                    onClick={() => setIsExtraModalOpen(true)}
+                    className="btn-custom-tile inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-elevated border border-line-strong text-xs font-bold text-white hover:border-accent/60 hover:text-accent disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-accent" />
+                    <span>Adicionar Serviço Extra</span>
+                  </button>
                 </div>
                 {draft.extras.map((extra) => (
                   <div
@@ -1318,19 +1489,33 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               </div>
             </div>
 
-            {/* Single Unified Action Button: Salvar e Imprimir (PDF A4) */}
-            <div className="pt-1">
+            {/* Two Finalize Buttons: Salvar (system) + Baixar / Imprimir (save + download PDF + print) */}
+            <div className="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={handleSaveAndPrintPdf}
+                onClick={handleSaveOnly}
+                disabled={isProcessingAction || isLockedCompleted}
+                className="btn-custom-tile inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-elevated border border-line-strong text-white hover:border-accent/70 hover:bg-elevated-hover font-bold text-sm disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <Save className="w-4 h-4 text-accent shrink-0" />
+                <span>
+                  {isProcessingAction && activeActionType === 'save'
+                    ? 'Salvando...'
+                    : 'Salvar'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadAndPrint}
                 disabled={isProcessingAction}
-                className="btn-paint-hero btn-custom-primary w-full inline-flex items-center justify-center gap-2.5 px-5 py-4 rounded-xl bg-accent text-accent-fg font-bold text-sm disabled:opacity-50 cursor-pointer whitespace-nowrap shadow-md"
+                className="btn-paint-hero btn-custom-primary inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-accent text-accent-fg font-bold text-sm disabled:opacity-50 cursor-pointer whitespace-nowrap shadow-md"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span>
-                  {isProcessingAction
-                    ? 'Salvando e gerando PDF...'
-                    : 'Salvar e Imprimir (PDF A4)'}
+                  {isProcessingAction && activeActionType === 'print'
+                    ? 'Gerando...'
+                    : 'Baixar / Imprimir'}
                 </span>
               </button>
             </div>
@@ -1384,6 +1569,186 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         onClose={() => setIsRoomModalOpen(false)}
         onAddAreas={handleAddAreasFromRoomModal}
       />
+
+      {/* Quick Extra Services Modal (Tomada, Chuveiro, Personalizado...) */}
+      {isExtraModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-canvas/85 backdrop-blur-xs">
+          <div className="w-full max-w-2xl bg-card border border-line-strong rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Wrench className="w-5 h-5 text-accent" />
+                <h3 className="text-base font-bold text-white">
+                  Adicionar Serviço Extra
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExtraModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-elevated-hover cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5">
+              {/* Search & Category Filter */}
+              <div className="space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={extraSearch}
+                    onChange={(e) => setExtraSearch(e.target.value)}
+                    placeholder="Buscar serviço (ex: tomada, chuveiro, luminária)..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['Todos', ...SERVICE_CATEGORIES] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setExtraCatFilter(cat)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        extraCatFilter === cat
+                          ? 'bg-accent text-accent-fg border-accent'
+                          : 'bg-canvas border-line text-slate-300 hover:border-accent/50'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Catalog Templates List */}
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {serviceTemplates
+                  .filter((tpl) => {
+                    const matchesCat =
+                      extraCatFilter === 'Todos' || tpl.category === extraCatFilter;
+                    const q = extraSearch.trim().toLowerCase();
+                    const matchesQuery =
+                      !q ||
+                      tpl.name.toLowerCase().includes(q) ||
+                      tpl.category.toLowerCase().includes(q);
+                    return matchesCat && matchesQuery;
+                  })
+                  .map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line hover:border-accent/50 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          {tpl.name}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {tpl.category} · {tpl.unit} ·{' '}
+                          <span className="font-mono text-accent">
+                            {formatCurrency(tpl.priceCash)}
+                          </span>{' '}
+                          à vista /{' '}
+                          <span className="font-mono text-slate-200">
+                            {formatCurrency(tpl.priceCard)}
+                          </span>{' '}
+                          cartão
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAddExtraFromTemplate(tpl)}
+                        className="btn-custom-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent text-accent-fg text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Incluir</span>
+                      </button>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Custom Extra Service Form */}
+              <form
+                onSubmit={handleAddCustomExtra}
+                className="pt-4 border-t border-line space-y-3"
+              >
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Ou adicionar outro serviço na hora
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={customExtraName}
+                    onChange={(e) => setCustomExtraName(e.target.value)}
+                    placeholder="Nome (ex: Troca de Chuveiro)"
+                    className="sm:col-span-5 px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:outline-none focus:border-accent"
+                  />
+                  <select
+                    value={customExtraCat}
+                    onChange={(e) => setCustomExtraCat(e.target.value as ServiceCategory)}
+                    className="sm:col-span-3 px-2.5 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:outline-none focus:border-accent"
+                  >
+                    {SERVICE_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={customExtraUnit}
+                    onChange={(e) => setCustomExtraUnit(e.target.value)}
+                    placeholder="un"
+                    className="sm:col-span-1 px-2 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:outline-none focus:border-accent"
+                  />
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    required
+                    value={customExtraCash}
+                    onChange={(e) => setCustomExtraCash(e.target.value)}
+                    placeholder="À vista"
+                    className="sm:col-span-1 px-2 py-2 rounded-lg bg-canvas border border-line text-xs font-mono text-accent focus:outline-none focus:border-accent"
+                  />
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={customExtraCard}
+                    onChange={(e) => setCustomExtraCard(e.target.value)}
+                    placeholder="Cartão"
+                    className="sm:col-span-2 px-2 py-2 rounded-lg bg-canvas border border-line text-xs font-mono text-white focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="btn-custom-tile inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-elevated border border-line-strong text-xs font-bold text-white hover:border-accent/60 hover:text-accent cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-accent" />
+                    <span>Adicionar Serviço Personalizado</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Print-only A4 Sheet Portal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="a4-print-sheet" className="hidden print:block bg-white">
+            <QuoteA4Sheet
+              quote={printSnapshot || fullQuoteForPreview}
+              company={company}
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
